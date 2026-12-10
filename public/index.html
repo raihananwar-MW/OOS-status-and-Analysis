@@ -1,0 +1,931 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Out-of-Stock &amp; PO Tracker – KSA · UAE · QCOM</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect width='16' height='16' rx='3' fill='%23c2410c'/%3E%3C/svg%3E">
+<style>
+:root {
+  --font-anthropic-sans: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --font-anthropic-serif: ui-serif, Georgia, "Times New Roman", serif;
+  --color-bg: #f7f6f3; --color-panel: #ffffff; --color-fg: #1f1e1c; --color-fg-muted: #6b6862;
+  --color-border-line: #e4e1da; --color-bad: #c2410c; --color-warn: #b7791f; --color-ok: #2f855a;
+  --cds-gap-xs: 4px; --cds-gap-sm: 8px; --cds-gap-md: 12px; --cds-gap-lg: 20px; --cds-gap-xl: 28px;
+  --cds-pad-md: 12px; --cds-pad-lg: 16px; --cds-radius: 8px;
+  --cds-font-size-caption: 12.5px; --cds-font-size-body: 14px; --cds-font-size-heading: 16px; --cds-font-size-title: 28px;
+  --cds-font-weight-medium: 600;
+  --cds-surface-popover: #ffffff; --cds-border: #d8d4cc; --cds-shadow-popover: 0 4px 16px rgba(0,0,0,.12);
+  --cds-text-secondary: #6b6862; --cds-chart-axis: #c9c5bd; --cds-chart-grid: #eeebe5; --cds-chart-muted: #a8a49c;
+  color-scheme: light;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --color-bg: #1b1a18; --color-panel: #24231f; --color-fg: #ecebe7; --color-fg-muted: #a3a097;
+    --color-border-line: #3a3833; --color-bad: #f0864a; --color-warn: #e0b04a; --color-ok: #5fbf8a;
+    --cds-surface-popover: #2c2b27; --cds-border: #45433d; --cds-shadow-popover: 0 4px 16px rgba(0,0,0,.5);
+    --cds-text-secondary: #a3a097; --cds-chart-axis: #55524b; --cds-chart-grid: #33312d; --cds-chart-muted: #77746c;
+    color-scheme: dark;
+  }
+}
+html, body { margin: 0; background: var(--color-bg); color: var(--color-fg); font-family: var(--font-anthropic-sans); }
+body { padding: 24px clamp(12px, 3vw, 40px) 48px; max-width: 1500px; margin: 0 auto; }
+.dash-select { font: inherit; font-size: var(--cds-font-size-caption); padding: 6px 10px; border-radius: var(--cds-radius);
+  border: 1px solid var(--color-border-line); background: var(--color-panel); color: var(--color-fg); }
+.dash-skeleton { color: transparent !important; background: var(--color-border-line); border-radius: 4px; }
+.oo table th[data-field] { cursor: default; }
+.oo .oo-section > .sub + .oo-chart { margin-top: var(--cds-gap-sm); }
+</style>
+<script src="vendor/d3.min.js"></script>
+<script src="dash.js"></script>
+</head>
+<body>
+<style>
+.oo { font-family: var(--font-anthropic-sans); color: var(--color-fg); display: flex; flex-direction: column; gap: var(--cds-gap-xl); }
+.oo h1 { font-family: var(--font-anthropic-serif); font-weight: 400; font-size: var(--cds-font-size-title); margin: 0; }
+.oo h2 { font-size: var(--cds-font-size-heading); font-weight: var(--cds-font-weight-medium); margin: 0 0 var(--cds-gap-xs); }
+.oo .sub { color: var(--color-fg-muted); font-size: var(--cds-font-size-caption); margin: 0; }
+.oo .lede { font-size: var(--cds-font-size-body); margin: var(--cds-gap-sm) 0 0; line-height: 1.5; max-width: 75ch; }
+.oo-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: var(--cds-gap-md); }
+.oo-card { background: var(--color-panel); border: 1px solid var(--color-border-line); border-radius: var(--cds-radius); padding: var(--cds-pad-lg); display: flex; flex-direction: column; gap: var(--cds-gap-xs); min-width: 0; }
+.oo-card .lbl { color: var(--color-fg-muted); font-size: var(--cds-font-size-caption); }
+.oo-card .big { font-family: var(--font-anthropic-serif); font-weight: 400; font-size: var(--cds-font-size-title); font-variant-numeric: tabular-nums; line-height: 1.1; }
+.oo-card .note { color: var(--color-fg-muted); font-size: var(--cds-font-size-caption); }
+.oo-card.bad .big { color: var(--color-bad); }
+.oo-card.warn .big { color: var(--color-warn); }
+.oo-card.ok .big { color: var(--color-ok); }
+.oo-section { background: var(--color-panel); border: 1px solid var(--color-border-line); border-radius: var(--cds-radius); padding: var(--cds-pad-lg); min-width: 0; }
+.oo-chart { position: relative; min-height: 120px; width: 100%; }
+.oo-chart.tall { min-height: 220px; }
+.oo-legend { display: flex; flex-wrap: wrap; gap: var(--cds-gap-sm) var(--cds-gap-lg); margin-top: var(--cds-gap-sm); font-size: var(--cds-font-size-caption); }
+.oo-legend span.sw { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 6px; vertical-align: -1px; }
+.oo-tip { position: absolute; pointer-events: none; background: var(--cds-surface-popover); border: 1px solid var(--cds-border); box-shadow: var(--cds-shadow-popover); border-radius: var(--cds-radius); padding: 6px 8px; font-size: var(--cds-font-size-caption); white-space: nowrap; z-index: 2; }
+.oo-tabs { display: flex; flex-wrap: wrap; gap: var(--cds-gap-xs); margin: var(--cds-gap-sm) 0 var(--cds-gap-md); }
+.oo-tab { font: inherit; font-size: var(--cds-font-size-caption); padding: 6px 12px; border-radius: 999px; border: 1px solid var(--color-border-line); background: transparent; color: var(--color-fg); cursor: pointer; }
+.oo-tab[aria-selected="true"] { background: var(--color-fg); color: var(--color-bg); border-color: var(--color-fg); }
+.oo-twrap { overflow-x: auto; max-height: 560px; overflow-y: auto; }
+.oo table { border-collapse: collapse; width: 100%; font-size: var(--cds-font-size-caption); font-variant-numeric: tabular-nums; }
+.oo th { text-align: left; font-weight: var(--cds-font-weight-medium); color: var(--color-fg-muted); padding: 6px 8px; border-bottom: 1px solid var(--color-border-line); position: sticky; top: 0; background: var(--color-panel); white-space: nowrap; }
+.oo td { padding: 6px 8px; border-bottom: 1px solid var(--color-border-line); vertical-align: top; }
+.oo td.r, .oo th.r { text-align: right; }
+.oo td.prod { min-width: 220px; max-width: 360px; }
+.oo tr.click { cursor: pointer; }
+.oo tr.click:hover td { background: var(--color-bg); }
+.oo .pill { display: inline-block; padding: 1px 8px; border-radius: 999px; font-size: var(--cds-font-size-caption); white-space: nowrap; border: 1px solid currentColor; }
+.oo .p-bad { color: var(--color-bad); }
+.oo .p-warn { color: var(--color-warn); }
+.oo .p-ok { color: var(--color-ok); }
+.oo .p-muted { color: var(--color-fg-muted); }
+.oo-filters { display: flex; flex-wrap: wrap; gap: var(--cds-gap-sm); margin: var(--cds-gap-sm) 0 var(--cds-gap-md); align-items: center; }
+.oo-filters input { font: inherit; font-size: var(--cds-font-size-caption); padding: 6px 10px; border-radius: var(--cds-radius); border: 1px solid var(--color-border-line); background: var(--color-bg); color: var(--color-fg); min-width: 180px; }
+.oo-count { color: var(--color-fg-muted); font-size: var(--cds-font-size-caption); }
+.oo-two { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: var(--cds-gap-md); }
+.oo details summary { cursor: pointer; color: var(--color-fg-muted); font-size: var(--cds-font-size-caption); }
+.oo details ul { font-size: var(--cds-font-size-caption); line-height: 1.6; padding-left: 18px; }
+.oo svg text { fill: var(--cds-text-secondary); font-size: var(--cds-font-size-caption); }
+.oo-bar { display: flex; flex-direction: column; gap: var(--cds-gap-sm); background: var(--color-panel); border: 1px solid var(--color-border-line); border-radius: var(--cds-radius); padding: var(--cds-pad-md) var(--cds-pad-lg); position: sticky; top: 0; z-index: 3; }
+.oo-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--cds-gap-sm) var(--cds-gap-md); }
+.oo-lbl { font-weight: var(--cds-font-weight-medium); font-size: var(--cds-font-size-body); min-width: 64px; }
+.oo-opt { display: inline-flex; align-items: center; gap: 6px; padding: 4px 12px; border: 1px solid var(--color-border-line); border-radius: 999px; cursor: pointer; font-size: var(--cds-font-size-body); }
+.oo-opt input { margin: 0; cursor: pointer; }
+.oo-seg { display: inline-flex; border: 1px solid var(--color-border-line); border-radius: 999px; overflow: hidden; }
+.oo-seg button { font: inherit; font-size: var(--cds-font-size-body); padding: 5px 14px; border: 0; background: transparent; color: var(--color-fg); cursor: pointer; }
+.oo-seg button + button { border-left: 1px solid var(--color-border-line); }
+.oo-seg button[aria-pressed="true"] { background: var(--color-fg); color: var(--color-bg); }
+.oo-seg.market button { font-weight: var(--cds-font-weight-medium); padding: 6px 20px; }
+.oo-sep { width: 1px; align-self: stretch; background: var(--color-border-line); margin: 0 var(--cds-gap-xs); }
+.oo-chip { display: inline-flex; align-items: center; gap: 6px; padding: 3px 10px; border-radius: 999px; background: var(--color-bg); border: 1px solid var(--color-border-line); font-size: var(--cds-font-size-caption); }
+.oo-chip button { font: inherit; border: 0; background: transparent; cursor: pointer; color: var(--color-fg-muted); padding: 0 2px; }
+.oo .empty { color: var(--color-fg-muted); font-size: var(--cds-font-size-caption); padding: var(--cds-pad-md) 0; }
+</style>
+
+<div class="oo">
+  <header id="top">
+    <h1>Out-of-Stock &amp; PO Tracker – KSA · UAE · QCOM</h1>
+    <p class="sub">Stock and sales from DailyInput (same source and rules as the Daily Stock Cover report) · POs, Stock/B2B and Brand Segment from NetSuite · as of <span data-draw="asof" data-source="history" data-field="date" class="dash-skeleton">—</span></p>
+    <p class="lede" id="takeaway"><b data-draw="k_title" data-source="kpis" data-field="title" data-row="0" class="dash-skeleton">—</b>: <b data-draw="k_oos" data-source="kpis" data-field="oos_skus" data-row="0" class="dash-skeleton">—</b> of <span data-draw="k_tracked" data-source="kpis" data-field="tracked" data-row="0" class="dash-skeleton">—</span> SKUs in view are out of stock; True OOS SKUs hold <b data-draw="k_gmvpct" data-source="kpis" data-field="true_oos_pct" data-row="0" class="dash-skeleton">—</b> of their GMV. <span data-draw="k_popct" data-source="kpis" data-field="with_po_pct" data-row="0" class="dash-skeleton">—</span> of those have a PO raised, <b data-draw="k_missed" data-source="kpis" data-field="missed" data-row="0" class="dash-skeleton">—</b> are past their delivery date and <b data-draw="k_nopo" data-source="kpis" data-field="no_po" data-row="0" class="dash-skeleton">—</b> have no PO.</p>
+  </header>
+
+  <section class="oo-bar" id="controls" aria-label="View">
+    <div class="oo-row">
+      <span class="oo-lbl">Market</span>
+      <span class="oo-seg market" data-param="market">
+        <button type="button" data-val="KSA">KSA</button><button type="button" data-val="UAE">UAE</button><button type="button" data-val="QCOM">QCOM</button>
+      </span>
+      <span class="oo-sep" aria-hidden="true"></span>
+      <span class="oo-lbl">SKUs</span>
+      <span class="oo-seg" data-param="univ">
+        <button type="button" data-val="t100">Top 100</button><button type="button" data-val="t300">Top 300</button><button type="button" data-val="t80">Top 80% GMV</button><button type="button" data-val="all">All</button>
+      </span>
+      <span class="oo-sep" aria-hidden="true"></span>
+      <span class="oo-lbl">Period</span>
+      <span class="oo-seg" data-param="period">
+        <button type="button" data-val="7">L7D</button><button type="button" data-val="60">L60D</button>
+      </span>
+    </div>
+    <div class="oo-row">
+      <span class="oo-lbl">Segments</span>
+      <label class="oo-opt"><input type="checkbox" data-seg="Retail" checked> Retail</label>
+      <label class="oo-opt"><input type="checkbox" data-seg="PL" checked> PL</label>
+      <label class="oo-opt"><input type="checkbox" data-seg="Distribution" checked> Distribution</label>
+      <span class="oo-sep" aria-hidden="true"></span>
+      <span class="oo-lbl">ROP</span>
+      <label class="oo-opt"><input type="checkbox" data-rop="ROP" checked> ROP</label>
+      <label class="oo-opt"><input type="checkbox" data-rop="Non-ROP" checked> Non-ROP</label>
+      <span class="oo-sep" aria-hidden="true"></span>
+      <label class="oo-opt"><input type="checkbox" id="f-hide-np" checked> Exclude Not procurable</label>
+      <label class="oo-opt"><input type="checkbox" id="f-hide-voos"> Exclude Vendor OOS</label>
+      <span id="drill" class="oo-row"></span>
+    </div>
+  </section>
+
+  <section id="kpis" class="oo-grid">
+    <div class="oo-card bad">
+      <span class="lbl">OOS share of GMV (<span data-draw="c_per1" data-source="kpis" data-field="per" data-row="0">—</span>)</span>
+      <span class="big" data-draw="c_truepct" data-source="kpis" data-field="true_oos_pct" data-row="0">—</span>
+      <span class="note">True OOS · <span data-draw="c_tday" data-source="kpis" data-field="true_day" data-row="0">—</span> GMV/day · incl. On VQ: <span data-draw="c_gmvpct" data-source="kpis" data-field="oos_gmv_pct" data-row="0">—</span></span>
+    </div>
+    <div class="oo-card bad">
+      <span class="lbl">SKUs out of stock</span>
+      <span class="big" data-draw="c_oos" data-source="kpis" data-field="oos_skus" data-row="0">—</span>
+      <span class="note"><span data-draw="c_true" data-source="kpis" data-field="true_oos" data-row="0">—</span> True OOS · <span data-draw="c_vq" data-source="kpis" data-field="on_vq" data-row="0">—</span> On VQ · of <span data-draw="c_tracked" data-source="kpis" data-field="tracked" data-row="0">—</span> SKUs</span>
+    </div>
+    <div class="oo-card bad">
+      <span class="lbl">Vendor OOS</span>
+      <span class="big" data-draw="c_vsk" data-source="kpis" data-field="vendor_skus" data-row="0">—</span>
+      <span class="note">True OOS SKUs · <span data-draw="c_vpts" data-source="kpis" data-field="vendor_pts" data-row="0">—</span> of the OOS share</span>
+    </div>
+    <div class="oo-card bad">
+      <span class="lbl">No PO raised</span>
+      <span class="big" data-draw="c_nsk" data-source="kpis" data-field="nopo_skus" data-row="0">—</span>
+      <span class="note">True OOS SKUs · <span data-draw="c_npts" data-source="kpis" data-field="nopo_pts" data-row="0">—</span> of the OOS share</span>
+    </div>
+    <div class="oo-card warn">
+      <span class="lbl">Delivery date missed</span>
+      <span class="big" data-draw="c_missed" data-source="kpis" data-field="missed" data-row="0">—</span>
+      <span class="note">OOS SKUs whose earliest open PO date has passed</span>
+    </div>
+    <div class="oo-card warn">
+      <span class="lbl">Going to OOS</span>
+      <span class="big" data-draw="c_going" data-source="kpis" data-field="going" data-row="0">—</span>
+      <span class="note">In stock, cover below <span data-draw="c_safety" data-source="kpis" data-field="safety" data-row="0">—</span> days</span>
+    </div>
+  </section>
+
+  <section class="oo-section" id="causes">
+    <h2>What makes up the <span data-draw="cz_total">—</span> OOS share of GMV</h2>
+    <p class="sub">True OOS GMV in view split by cause, in percentage points of total GMV. The points add up to the headline OOS share. Click a cause to list its SKUs.</p>
+    <div class="oo-chart" data-draw="causes" data-source="causes"></div>
+  </section>
+
+  <div class="oo-two">
+    <section class="oo-section" id="po-mix">
+      <h2>Where the out-of-stock SKUs stand on POs</h2>
+      <p class="sub">Each OOS SKU (True OOS or On VQ) by its PO status. Bar width = SKU count.</p>
+      <div class="oo-chart" data-draw="pomix" data-source="po_mix"></div>
+    </section>
+    <section class="oo-section" id="trend">
+      <h2>Daily trend</h2>
+      <p class="sub">True OOS share of GMV and % of OOS SKUs with a PO, for the market, SKUs, period, segments and ROP picked above. A point is added at each daily refresh.</p>
+      <div class="oo-chart tall" data-draw="trend" data-source="trend_f"></div>
+      <h2 style="margin-top: var(--cds-gap-lg);">OOS share by cause</h2>
+      <p class="sub">Points of GMV per cause each day (not-procurable SKUs left out).</p>
+      <div class="oo-chart tall" data-draw="trend_cause" data-source="trend_f"></div>
+    </section>
+  </div>
+
+  <section class="oo-section" id="actions">
+    <h2>Action lists</h2>
+    <p class="sub">Highest GMV first. Up to 500 rows are listed; the count shows the full number.</p>
+    <div class="oo-tabs" role="tablist" data-tabs="act">
+      <button class="oo-tab" role="tab" aria-selected="true" data-tab="act-nopo">No PO raised</button>
+      <button class="oo-tab" role="tab" aria-selected="false" data-tab="act-missed">Delivery date missed</button>
+      <button class="oo-tab" role="tab" aria-selected="false" data-tab="act-noeta">PO raised, no ETA</button>
+      <button class="oo-tab" role="tab" aria-selected="false" data-tab="act-soon">Arriving in next 7 days</button>
+      <button class="oo-tab" role="tab" aria-selected="false" data-tab="act-going">Going to OOS</button>
+      <button class="oo-tab" role="tab" aria-selected="false" data-tab="act-np">Not procurable</button>
+    </div>
+    <div data-panel="act-nopo" class="oo-twrap">
+      <p class="oo-count" data-draw="cnt_nopo">—</p>
+      <table data-source="skus_f" data-row-key="sku">
+        <thead><tr><th data-field="sku">SKU</th><th data-field="p">Product</th><th data-field="b">Brand</th><th data-field="rop">ROP / Non-ROP</th><th data-field="seg">Segment</th><th data-field="g" class="r">GMV</th><th data-field="contrib" class="r">Contribution to OOS %</th><th data-field="gpd" class="r">GMV/day</th><th data-field="st">Stock</th><th data-field="vo">Vendor OOS</th><th data-field="lpd">Last PO raised</th><th data-field="lpt">Last PO type</th><th data-field="lpn">Last PO #</th><th data-field="lpo">Last PO outcome</th></tr></thead>
+        <tbody data-draw="act_nopo"></tbody>
+      </table>
+    </div>
+    <div data-panel="act-missed" class="oo-twrap" hidden>
+      <p class="oo-count" data-draw="cnt_missed">—</p>
+      <table data-source="skus_f" data-row-key="sku">
+        <thead><tr><th data-field="sku">SKU</th><th data-field="p">Product</th><th data-field="b">Brand</th><th data-field="rop">ROP / Non-ROP</th><th data-field="seg">Segment</th><th data-field="g" class="r">GMV</th><th data-field="contrib" class="r">Contribution to OOS %</th><th data-field="pq" class="r">PO qty</th><th data-field="eta">ETA</th><th data-field="etp">ETA PO #</th><th data-field="dte" class="r">Days late</th><th data-field="pst">PO status</th></tr></thead>
+        <tbody data-draw="act_missed"></tbody>
+      </table>
+    </div>
+    <div data-panel="act-noeta" class="oo-twrap" hidden>
+      <p class="oo-count" data-draw="cnt_noeta">—</p>
+      <table data-source="skus_f" data-row-key="sku">
+        <thead><tr><th data-field="sku">SKU</th><th data-field="p">Product</th><th data-field="b">Brand</th><th data-field="rop">ROP / Non-ROP</th><th data-field="seg">Segment</th><th data-field="g" class="r">GMV</th><th data-field="contrib" class="r">Contribution to OOS %</th><th data-field="pq" class="r">PO qty</th><th data-field="lp">Latest PO</th><th data-field="pst">PO status</th></tr></thead>
+        <tbody data-draw="act_noeta"></tbody>
+      </table>
+    </div>
+    <div data-panel="act-soon" class="oo-twrap" hidden>
+      <p class="oo-count" data-draw="cnt_soon">—</p>
+      <table data-source="skus_f" data-row-key="sku">
+        <thead><tr><th data-field="sku">SKU</th><th data-field="p">Product</th><th data-field="b">Brand</th><th data-field="rop">ROP / Non-ROP</th><th data-field="seg">Segment</th><th data-field="g" class="r">GMV</th><th data-field="contrib" class="r">Contribution to OOS %</th><th data-field="pq" class="r">PO qty</th><th data-field="eta">ETA</th><th data-field="etp">ETA PO #</th><th data-field="dte" class="r">Days to ETA</th><th data-field="pst">PO status</th></tr></thead>
+        <tbody data-draw="act_soon"></tbody>
+      </table>
+    </div>
+    <div data-panel="act-going" class="oo-twrap" hidden>
+      <p class="oo-count" data-draw="cnt_going">—</p>
+      <table data-source="skus_f" data-row-key="sku">
+        <thead><tr><th data-field="sku">SKU</th><th data-field="p">Product</th><th data-field="b">Brand</th><th data-field="rop">ROP / Non-ROP</th><th data-field="seg">Segment</th><th data-field="g" class="r">GMV</th><th data-field="soh" class="r">SOH</th><th data-field="cv" class="r">Cover days</th><th data-field="sq" class="r">Suggested order qty</th><th data-field="ps">PO status</th><th data-field="eta">ETA</th><th data-field="etp">ETA PO #</th></tr></thead>
+        <tbody data-draw="act_going"></tbody>
+      </table>
+    </div>
+    <div data-panel="act-np" class="oo-twrap" hidden>
+      <p class="oo-count" data-draw="cnt_np">—</p>
+      <table data-source="skus_f" data-row-key="sku">
+        <thead><tr><th data-field="sku">SKU</th><th data-field="p">Product</th><th data-field="b">Brand</th><th data-field="seg">Segment</th><th data-field="g" class="r">GMV</th><th data-field="st">Stock</th><th data-field="np">Not procurable reason</th><th data-field="ps">PO status</th></tr></thead>
+        <tbody data-draw="act_np"></tbody>
+      </table>
+    </div>
+  </section>
+
+  <section class="oo-section" id="breakdown">
+    <h2>Breakdown</h2>
+    <p class="sub">Sorted by out-of-stock GMV. Click a brand or category to filter the whole page to it. True OOS % of group = share of the group's own GMV that is True OOS; Contribution to OOS % = the group's share of the headline True OOS %. OOS SKUs and OOS GMV include On VQ.</p>
+    <div class="oo-tabs" role="tablist" data-tabs="brk">
+      <button class="oo-tab" role="tab" aria-selected="true" data-tab="brk-brand">By brand</button>
+      <button class="oo-tab" role="tab" aria-selected="false" data-tab="brk-cat">By category</button>
+      <button class="oo-tab" role="tab" aria-selected="false" data-tab="brk-seg">By segment</button>
+      <button class="oo-tab" role="tab" aria-selected="false" data-tab="brk-rop">By ROP / Non-ROP</button>
+    </div>
+    <div data-panel="brk-brand" class="oo-twrap">
+      <table data-source="by_brand" data-row-key="group"><thead><tr><th data-field="group">Brand</th><th data-field="skus" class="r">SKUs</th><th data-field="oos_skus" class="r">OOS SKUs</th><th data-field="oos_gmv" class="r">OOS GMV</th><th data-field="oos_pct" class="r">True OOS % of group</th><th data-field="oos_contrib_pct" class="r">Contribution to OOS %</th><th data-field="vo_pts" class="r">Vendor OOS pts</th><th data-field="nop_pts" class="r">No PO raised pts</th><th data-field="with_po" class="r">OOS w/ PO</th><th data-field="po_pct" class="r">% w/ PO</th><th data-field="missed" class="r">Date missed</th><th data-field="no_po" class="r">No PO</th></tr></thead><tbody data-draw="brk_brand"></tbody></table>
+    </div>
+    <div data-panel="brk-cat" class="oo-twrap" hidden>
+      <table data-source="by_category" data-row-key="group"><thead><tr><th data-field="group">Category</th><th data-field="skus" class="r">SKUs</th><th data-field="oos_skus" class="r">OOS SKUs</th><th data-field="oos_gmv" class="r">OOS GMV</th><th data-field="oos_pct" class="r">True OOS % of group</th><th data-field="oos_contrib_pct" class="r">Contribution to OOS %</th><th data-field="vo_pts" class="r">Vendor OOS pts</th><th data-field="nop_pts" class="r">No PO raised pts</th><th data-field="with_po" class="r">OOS w/ PO</th><th data-field="po_pct" class="r">% w/ PO</th><th data-field="missed" class="r">Date missed</th><th data-field="no_po" class="r">No PO</th></tr></thead><tbody data-draw="brk_cat"></tbody></table>
+    </div>
+    <div data-panel="brk-seg" class="oo-twrap" hidden>
+      <table data-source="by_segment" data-row-key="group"><thead><tr><th data-field="group">Segment</th><th data-field="skus" class="r">SKUs</th><th data-field="oos_skus" class="r">OOS SKUs</th><th data-field="oos_gmv" class="r">OOS GMV</th><th data-field="oos_pct" class="r">True OOS % of group</th><th data-field="oos_contrib_pct" class="r">Contribution to OOS %</th><th data-field="vo_pts" class="r">Vendor OOS pts</th><th data-field="nop_pts" class="r">No PO raised pts</th><th data-field="with_po" class="r">OOS w/ PO</th><th data-field="po_pct" class="r">% w/ PO</th><th data-field="missed" class="r">Date missed</th><th data-field="no_po" class="r">No PO</th></tr></thead><tbody data-draw="brk_seg"></tbody></table>
+    </div>
+    <div data-panel="brk-rop" class="oo-twrap" hidden>
+      <table data-source="by_rop" data-row-key="group"><thead><tr><th data-field="group">ROP / Non-ROP</th><th data-field="skus" class="r">SKUs</th><th data-field="oos_skus" class="r">OOS SKUs</th><th data-field="oos_gmv" class="r">OOS GMV</th><th data-field="oos_pct" class="r">True OOS % of group</th><th data-field="oos_contrib_pct" class="r">Contribution to OOS %</th><th data-field="vo_pts" class="r">Vendor OOS pts</th><th data-field="nop_pts" class="r">No PO raised pts</th><th data-field="with_po" class="r">OOS w/ PO</th><th data-field="po_pct" class="r">% w/ PO</th><th data-field="missed" class="r">Date missed</th><th data-field="no_po" class="r">No PO</th></tr></thead><tbody data-draw="brk_rop"></tbody></table>
+    </div>
+  </section>
+
+  <section class="oo-section" id="all-skus">
+    <h2>SKUs in view</h2>
+    <div class="oo-filters">
+      <select class="dash-select" id="f-stock" aria-label="Stock status">
+        <option value="">All stock statuses</option>
+        <option value="OOS">Out of stock (any)</option>
+        <option value="True OOS">True OOS</option>
+        <option value="On VQ">On VQ</option>
+        <option value="In stock">In stock</option>
+      </select>
+      <select class="dash-select" id="f-po" aria-label="PO status">
+        <option value="">All PO statuses</option>
+        <option value="No PO">No PO</option>
+        <option value="Delivery date missed">Delivery date missed</option>
+        <option value="PO raised - no ETA">PO raised - no ETA</option>
+        <option value="PO raised - ETA upcoming">PO raised - ETA upcoming</option>
+        <option value="TO only - in transit">TO only - in transit (KSA)</option>
+        <option value="TO only - not shipped">TO only - not shipped (KSA)</option>
+      </select>
+      <select class="dash-select" id="f-cause" aria-label="OOS cause">
+        <option value="">All causes</option>
+        <option value="Vendor OOS">True OOS: Vendor OOS</option>
+        <option value="No PO raised">True OOS: No PO raised</option>
+        <option value="PO late">True OOS: PO late</option>
+        <option value="PO on the way">True OOS: PO on the way</option>
+        <option value="TO on the way">True OOS: TO on the way (KSA)</option>
+      </select>
+      <input type="search" id="f-q" placeholder="Search SKU, product, brand" aria-label="Search">
+      <span class="oo-count" data-draw="skucount">—</span>
+    </div>
+    <div class="oo-twrap">
+      <table data-source="skus_f" data-row-key="sku">
+        <thead><tr><th data-field="rk" class="r">Rank</th><th data-field="sku">SKU</th><th data-field="p">Product</th><th data-field="b">Brand</th><th data-field="cat">Category</th><th data-field="rop">ROP / Non-ROP</th><th data-field="seg">Segment</th><th data-field="g" class="r">GMV</th><th data-field="contrib" class="r">Contribution to OOS %</th><th data-field="soh" class="r">SOH</th><th data-field="vq" class="r">VQ</th><th data-field="cv" class="r">Cover days</th><th data-field="st">Stock</th><th data-field="ps">PO status</th><th data-field="pq" class="r">PO qty</th><th data-field="eta">ETA</th><th data-field="etp">ETA PO #</th><th data-field="toq" class="r">TO qty (KSA)</th><th data-field="toit" class="r">TO in transit</th><th data-field="ton">Latest TO #</th></tr></thead>
+        <tbody data-draw="skutable"></tbody>
+      </table>
+    </div>
+  </section>
+
+  <details id="definitions">
+    <summary>How the numbers are worked out</summary>
+    <ul>
+      <li><b>Source and rules</b> follow the Daily Stock Cover report: DailyInput (SOH, VQ, 7-day and 60-day revenue and quantity), with the School, Party and Unknown categories dropped and virtual bundles (BNDL, CBNDL, CNBDL, CONFIG, FLASH, FOC) counted as in stock. Only SKUs with sales in the last 60 days are included.</li>
+      <li><b>Markets</b>: KSA = DailyInput country KSA. QCOM = UAE SKUs listed as "Yes" in the Qcom tab of the Daily OOS Report workbook (MumzNow). UAE = all other UAE SKUs (QCOM excluded).</li>
+      <li><b>Period</b>: L7D uses 7-day revenue, L60D uses 60-day revenue. The period drives GMV, the ranking, OOS %, contribution and cover days.</li>
+      <li><b>SKUs</b>: Top 100 / Top 300 = the market's SKUs ranked by GMV in the selected period. Top 80% GMV = the highest-GMV SKUs that together make up 80% of the market's GMV. All = every SKU with sales. The ranking is done on the whole market; the Segment and ROP choices then narrow it. In "All", smaller SKUs outside the top 300 and top 80% are grouped by brand and category, so they count in every number but are not listed one by one.</li>
+      <li><b>Stock status</b>: True OOS = SOH 0 and VQ 0; On VQ = SOH 0 and VQ above 0; Out of stock = both. <b>Going to OOS</b> = in stock with cover below 7 days (UAE, QCOM) or 14 days (KSA); cover = SOH ÷ average daily units sold in the period. Suggested order qty uses the daily report's target cover by GMV tier.</li>
+      <li><b>Not procurable</b> comes from the Master tab of the Daily OOS Report workbook. With "Exclude Not procurable" ticked (the default), those SKUs are left out entirely (from the out-of-stock numbers and from the total GMV), the same as the daily report's Brand OOS by Category. Matching is on the exact SKU. They stay listed in the Not procurable tab and card.</li>
+      <li><b>Exclude Vendor OOS</b> takes out SKUs with no open PO whose last PO line the vendor marked out of stock (Item O/S in NetSuite), from the counts and from the GMV the percentages are worked on. The trend line does not follow this switch.</li>
+      <li><b>PO raised</b> (from NetSuite) = an open PO line with quantity still to receive, status Pending Receipt, Partially Received / Pending Billing-Partially Received, or Pending Supervisor Approval. Locations: UAE = Mumzworld FC – UAE, HQ, Consignment – UAE, Andador – FC; QCOM = the QCom DS / JVC locations plus the UAE ones; KSA = Mumzworld FC – KSA and Cross Border Transfer. All PO types count.</li>
+      <li><b>ETA</b> = the earliest delivery date across the SKU's open PO lines in its market; <b>ETA PO #</b> is the PO that date comes from. Delivery date = the PO's "Date of Delivery", or the line's Expected Receipt Date when that is blank. <b>Delivery date missed</b> = ETA before today.</li>
+      <li><b>No PO list</b>: Last PO = the newest PO of any type in the market's locations in the last 2 years (location in brackets when it isn't the main one). Looked up for SKUs in the top 300 / top 80% of either period.</li>
+      <li><b>Segment</b> = Brand Segment in NetSuite (3rd Party shown as Retail, Private Brand as PL, Distribution). <b>ROP / Non-ROP</b>: UAE and QCOM use the NetSuite Reorder Point (STOCK = ROP, B2B = Non-ROP); KSA uses the ROP Master File 2026 (every SKU with Country KSA, both KSA ROP and CB ROP, is ROP; all other KSA SKUs are Non-ROP). SKUs without a value count as Retail and Non-ROP.</li>
+      <li><b>Transfer orders (KSA)</b>: open cross-border TOs from Andador into Mumzworld FC – KSA (TOCB_AND…, same as NetSuite saved search 10022232: Pending Fulfillment, Pending Receipt, Partially Fulfilled). TO qty = quantity not yet received; in transit = shipped but not received. An out-of-stock KSA SKU with no open PO but an open TO shows as "TO only – in transit" or "TO only – not shipped" and counts as covered in % with a PO, not in the No PO list.</li>
+      <li><b>OOS causes</b> (True OOS SKUs only, in points of GMV, adding up to the OOS share): <b>Vendor OOS</b> = no open PO and the vendor marked the latest PO line out of stock (Item O/S; for the top 300 / top 80% SKUs the last PO in 2 years, for the rest the latest PO in the last 6 months); <b>No PO raised</b> = no open PO and not flagged by the vendor; <b>PO late</b> = open PO with its delivery date passed; <b>PO on the way</b> = open PO with the ETA ahead or no ETA yet; <b>TO on the way</b> = KSA, no PO but an open cross-border TO. Click a cause to list its SKUs in the SKUs in view table.</li>
+      <li><b>OOS share of GMV</b> = GMV of True OOS SKUs (SOH 0 and VQ 0) ÷ total GMV in view. On VQ SKUs still count as out of stock in the SKU counts, PO coverage and action lists, and the share including them is shown under the headline. <b>Contribution to OOS %</b> = a True OOS SKU's (or group's True OOS) GMV ÷ total GMV in view; the contributions add up to the headline. Currency is USD, as in the daily report.</li>
+    </ul>
+  </details>
+</div>
+
+<script>
+(function () {
+  window.OO = {
+    money: (v) => v == null || isNaN(v) ? '—' : '$' + (Math.abs(v) >= 1e6 ? d3.format('.2~f')(v / 1e6) + 'M' : Math.abs(v) >= 1e3 ? d3.format('.1~f')(v / 1e3) + 'K' : d3.format(',.0f')(v)),
+    moneyFull: (v) => v == null || isNaN(v) ? '—' : '$' + d3.format(',.0f')(v),
+    pct: (v) => v == null || isNaN(v) ? '—' : d3.format('.1f')(v) + '%',
+    int: (v) => v == null || isNaN(v) ? '—' : d3.format(',.0f')(v),
+    date: (s) => s ? d3.utcFormat('%d %b %Y')(new Date(s + 'T00:00:00Z')) : '—',
+    poColor: { 'No PO': 'var(--color-bad)', 'Delivery date missed': 'var(--color-warn)', 'PO raised - no ETA': 'var(--cds-chart-muted)', 'PO raised - ETA upcoming': 'var(--color-ok)', 'TO only - in transit': 'color-mix(in srgb, var(--color-ok) 50%, var(--color-fg-muted))', 'TO only - not shipped': 'color-mix(in srgb, var(--color-warn) 50%, var(--color-fg-muted))' },
+    poClass: { 'No PO': 'p-bad', 'Delivery date missed': 'p-warn', 'PO raised - no ETA': 'p-muted', 'PO raised - ETA upcoming': 'p-ok', 'TO only - in transit': 'p-ok', 'TO only - not shipped': 'p-muted' },
+    stockClass: { 'True OOS': 'p-bad', 'On VQ': 'p-warn', 'In stock': 'p-ok' },
+    SAFETY: { UAE: 7, QCOM: 7, KSA: 14 },
+    CAUSES: [
+      { key: 'Vendor OOS', note: 'No open PO; vendor marked the latest PO line out of stock (Item O/S)', color: 'var(--color-bad)' },
+      { key: 'No PO raised', note: 'No open PO and the vendor did not flag it out of stock', color: 'color-mix(in srgb, var(--color-bad) 50%, var(--color-fg-muted))' },
+      { key: 'PO late', note: 'PO raised, delivery date passed', color: 'var(--color-warn)' },
+      { key: 'PO on the way', note: 'PO raised, ETA ahead or no ETA yet', color: 'var(--color-ok)' },
+      { key: 'TO on the way', note: 'KSA: no PO, open cross-border TO', color: 'color-mix(in srgb, var(--color-ok) 50%, var(--color-fg-muted))' },
+      { key: 'Not checked', note: 'Vendor OOS could not be checked (lookup failed)', color: 'var(--cds-chart-muted)' }
+    ],
+    causeOf: (r) => {
+      if (r.ps === 'No PO') return r.vo === 'Yes' ? 'Vendor OOS' : (r.vo === 'No' ? 'No PO raised' : 'Not checked');
+      if (r.ps === 'Delivery date missed') return 'PO late';
+      if (String(r.ps || '').indexOf('TO only') === 0) return 'TO on the way';
+      return 'PO on the way';
+    }
+  };
+  const P = () => dash.params() || {};
+  const list = (v, def) => { const l = Array.isArray(v) ? v : (typeof v === 'string' && v ? v.split(',') : []); return l.length ? l : def; };
+  window.OO.view = () => {
+    const p = P();
+    return {
+      market: ['KSA', 'UAE', 'QCOM'].indexOf(p.market) >= 0 ? p.market : 'UAE',
+      univ: ['t100', 't300', 't80', 'all'].indexOf(p.univ) >= 0 ? p.univ : 't300',
+      per: String(p.period) === '7' ? 7 : 60,
+      segs: list(p.segments, ['Retail', 'PL', 'Distribution']),
+      rops: list(p.rop, ['ROP', 'Non-ROP']),
+      hideNp: p.hide_np !== false,
+      hideVoos: p.hide_voos === true,
+      brand: p.brand || '', cat: p.cat || ''
+    };
+  };
+  const inUniv = (r, per, u) => {
+    const g = Number(r['r' + per]) || 0;
+    if (u === 'all') return g > 0;
+    if (r.grp) return false;
+    if (u === 't80') return r['s' + per] === 1;
+    const k = r['k' + per];
+    return k != null && k <= (u === 't100' ? 100 : 300);
+  };
+  window.OO.inUniv = inUniv;
+
+  dash.calc('skus_f', {
+    title: 'SKUs in view',
+    description: 'SKUs of the selected market, SKU set and period, after the Segment, ROP, Vendor OOS and brand/category choices. Grouped tail rows carry n SKUs each.',
+    inputs: ['skus'],
+    fn: (skus) => {
+      const v = window.OO.view();
+      const ropOf = (r) => (r.rop === 'STOCK' ? 'ROP' : 'Non-ROP');
+      const rows = skus.filter((r) => r.m === v.market && inUniv(r, v.per, v.univ) && v.segs.indexOf(r.seg) >= 0 &&
+        v.rops.indexOf(ropOf(r)) >= 0 && !(v.hideVoos && r.vo === 'Yes') && (!v.brand || r.b === v.brand) && (!v.cat || r.cat === v.cat) &&
+        !(v.hideNp && r.npx));
+      const gk = 'r' + v.per;
+      const tot = rows.reduce((a, r) => a + (Number(r[gk]) || 0), 0);
+      return rows.map((r) => {
+        const g = Number(r[gk]) || 0;
+        const oos = r.st !== 'In stock' && !(v.hideNp && r.np);
+        return Object.assign({}, r, {
+          n: r.n || 1, g: g, gpd: Math.round(100 * g / v.per) / 100, oos: oos ? 'Yes' : 'No',
+          rk: r['k' + v.per], cv: r['cv' + v.per], going: !r.grp && r['g' + v.per] === 1 ? 'Yes' : 'No',
+          contrib: oos && r.st === 'True OOS' && tot ? Math.round(100000 * g / tot) / 1000 : 0
+        });
+      });
+    }
+  });
+
+  dash.calc('np_f', {
+    title: 'Not procurable SKUs in view',
+    description: 'Out-of-stock SKUs on the Master tab not-procurable list for the selected market, SKU set, period, segments, ROP and brand/category.',
+    inputs: ['skus'],
+    fn: (skus) => {
+      const v = window.OO.view();
+      const ropOf = (r) => (r.rop === 'STOCK' ? 'ROP' : 'Non-ROP');
+      return skus.filter((r) => r.m === v.market && inUniv(r, v.per, v.univ) && v.segs.indexOf(r.seg) >= 0 &&
+        v.rops.indexOf(ropOf(r)) >= 0 && r.st !== 'In stock' && r.np && (!v.brand || r.b === v.brand) && (!v.cat || r.cat === v.cat))
+        .map((r) => Object.assign({}, r, { n: r.n || 1, g: Number(r['r' + v.per]) || 0, oos: 'No' }));
+    }
+  });
+
+  dash.calc('trend_f', {
+    title: 'Daily trend – current view',
+    description: 'OOS share of GMV and PO coverage per day for the selected market, SKU set, period, segments and ROP.',
+    inputs: ['history'],
+    fn: (history) => {
+      const v = window.OO.view();
+      const rk = { 'ROP': 'rop', 'Non-ROP': 'non' };
+      return history.filter((h) => h.cells).map((h) => {
+        let g = 0, tg = 0, tnp = 0, n = 0, nnp = 0, wp = 0, wpnp = 0; const cs = [0, 0, 0, 0, 0, 0];
+        v.segs.forEach((s) => v.rops.forEach((x) => {
+          const c = h.cells[[v.market, v.per, v.univ, s, rk[x]].join('|')];
+          if (!c) return;
+          g += c[0] - (v.hideNp ? (c[9] || 0) : 0); tg += c[7] || 0; tnp += c[8] || 0; cs.forEach((_, i) => { cs[i] += c[10 + i] || 0; }); n += c[3]; nnp += c[4]; wp += c[5]; wpnp += c[6];
+        }));
+        if (v.hideNp) { tg -= tnp; n -= nnp; wp -= wpnp; }
+        return { date: h.date, oos_gmv_pct: g ? Math.round(10000 * tg / g) / 100 : 0, oos_with_po_pct: n ? Math.round(10000 * wp / n) / 100 : 0, oos_skus: n, causes: cs.map((x) => (g ? Math.round(10000 * x / g) / 100 : 0)) };
+      });
+    }
+  });
+
+  dash.calc('kpis', {
+    title: 'Headline numbers',
+    description: 'Out-of-stock count, GMV share, PO coverage, going-to-OOS and not-procurable totals for the current view.',
+    inputs: ['skus_f', 'np_f'],
+    fn: (rows, npRows) => {
+      const v = window.OO.view();
+      const r1 = (x) => Math.round(x * 10) / 10;
+      const sumN = (a) => d3.sum(a, (r) => r.n);
+      const sumG = (a) => d3.sum(a, (r) => r.g);
+      const oos = rows.filter((r) => r.oos === 'Yes');
+      const tot = sumG(rows), og = sumG(oos);
+      const withPo = oos.filter((r) => r.ps !== 'No PO'), noPo = oos.filter((r) => r.ps === 'No PO');
+      const np = npRows || [];
+      const tru = rows.filter((r) => r.st === 'True OOS' && !(v.hideNp && r.np));
+      const U = { t100: 'Top 100', t300: 'Top 300', t80: 'Top 80% GMV', all: 'All SKUs' };
+      const czg = (k) => sumG(tru.filter((r) => window.OO.causeOf(r) === k));
+      return [{
+        title: v.market + ' · ' + U[v.univ] + ' · L' + v.per + 'D' + (v.brand ? ' · ' + v.brand : '') + (v.cat ? ' · ' + v.cat : ''),
+        per: 'L' + v.per + 'D',
+        tracked: sumN(rows), oos_skus: sumN(oos),
+        true_oos: sumN(oos.filter((r) => r.st === 'True OOS')), on_vq: sumN(oos.filter((r) => r.st === 'On VQ')),
+        oos_gmv: Math.round(og), oos_gmv_pct: tot ? r1(100 * og / tot) : 0, true_oos_pct: tot ? r1(100 * sumG(tru) / tot) : 0, true_oos_gmv: Math.round(sumG(tru)),
+        vq_pct: tot ? r1(100 * sumG(oos.filter((r) => r.st === 'On VQ')) / tot) : 0,
+        oos_gmv_day: Math.round(og / v.per),
+        vendor_pts: tot ? Math.round(10000 * czg('Vendor OOS') / tot) / 100 : 0, vendor_day: Math.round(czg('Vendor OOS') / v.per),
+        nopo_pts: tot ? Math.round(10000 * czg('No PO raised') / tot) / 100 : 0, nopo_day: Math.round(czg('No PO raised') / v.per),
+        vendor_skus: sumN(tru.filter((r) => window.OO.causeOf(r) === 'Vendor OOS')), nopo_skus: sumN(tru.filter((r) => window.OO.causeOf(r) === 'No PO raised')), true_day: Math.round(sumG(tru) / v.per),
+        with_po: sumN(withPo), with_po_pct: oos.length ? r1(100 * sumN(withPo) / sumN(oos)) : 0,
+        with_po_gmv_pct: og ? r1(100 * sumG(withPo) / og) : 0,
+        missed: sumN(oos.filter((r) => r.ps === 'Delivery date missed')),
+        no_po: sumN(noPo), no_po_gmv: Math.round(sumG(noPo)),
+        going: rows.filter((r) => r.going === 'Yes').length, safety: window.OO.SAFETY[v.market],
+        np_skus: sumN(np), np_gmv: Math.round(sumG(np)), np_state: v.hideNp ? 'left out of OOS and of total GMV' : 'counted as OOS'
+      }];
+    }
+  });
+
+  dash.calc('po_mix', {
+    title: 'OOS SKUs by PO status',
+    description: 'Out-of-stock SKUs in view counted by PO status, with their GMV.',
+    inputs: ['skus_f'],
+    fn: (rows) => {
+      const order = ['No PO', 'Delivery date missed', 'PO raised - no ETA', 'PO raised - ETA upcoming', 'TO only - not shipped', 'TO only - in transit'];
+      const oos = rows.filter((r) => r.oos === 'Yes');
+      return order.map((s) => { const g = oos.filter((r) => r.ps === s); return { status: s, skus: d3.sum(g, (r) => r.n), gmv: Math.round(d3.sum(g, (r) => r.g)) }; });
+    }
+  });
+
+  dash.calc('causes', {
+    title: 'OOS share of GMV by cause',
+    description: 'True OOS GMV in view split into Vendor OOS, No PO raised, PO late, PO on the way, TO on the way (KSA) and Not checked, as percentage points of total GMV in view.',
+    inputs: ['skus_f'],
+    fn: (rows) => {
+      const v = window.OO.view();
+      const tot = d3.sum(rows, (r) => r.g);
+      const order = window.OO.CAUSES.map((c) => c.key);
+      const acc = {}; order.forEach((k) => { acc[k] = { gmv: 0, skus: 0 }; });
+      rows.filter((r) => r.st === 'True OOS' && r.oos === 'Yes').forEach((r) => {
+        const k = window.OO.causeOf(r); acc[k].gmv += r.g; acc[k].skus += r.n;
+      });
+      return order.map((k) => ({
+        cause: k, pts: tot ? Math.round(10000 * acc[k].gmv / tot) / 100 : 0,
+        gmv_day: Math.round(acc[k].gmv / v.per), skus: acc[k].skus
+      }));
+    }
+  });
+
+  const groupCalc = (id, keyFn, title) => dash.calc(id, {
+    title,
+    description: 'SKUs in view grouped, with out-of-stock GMV and PO coverage per group.',
+    inputs: ['skus_f'],
+    fn: (rows) => {
+      const r1 = (x) => Math.round(x * 10) / 10;
+      const all = d3.sum(rows, (r) => r.g);
+      return Array.from(d3.group(rows, keyFn), ([group, rs]) => {
+        const oos = rs.filter((r) => r.oos === 'Yes');
+        const tot = d3.sum(rs, (r) => r.g), og = d3.sum(oos, (r) => r.g), tg = d3.sum(oos.filter((r) => r.st === 'True OOS'), (r) => r.g);
+        const on = d3.sum(oos, (r) => r.n), wp = d3.sum(oos.filter((r) => r.ps !== 'No PO'), (r) => r.n);
+        return {
+          group: group || '(blank)', skus: d3.sum(rs, (r) => r.n), oos_skus: on, oos_gmv: Math.round(og),
+          oos_pct: tot ? r1(100 * tg / tot) : 0, oos_contrib_pct: all ? Math.round(10000 * tg / all) / 100 : 0,
+          vo_pts: all ? Math.round(10000 * d3.sum(oos.filter((r) => r.st === 'True OOS' && window.OO.causeOf(r) === 'Vendor OOS'), (r) => r.g) / all) / 100 : 0,
+          nop_pts: all ? Math.round(10000 * d3.sum(oos.filter((r) => r.st === 'True OOS' && window.OO.causeOf(r) === 'No PO raised'), (r) => r.g) / all) / 100 : 0,
+          with_po: wp, po_pct: on ? r1(100 * wp / on) : null,
+          missed: d3.sum(oos.filter((r) => r.ps === 'Delivery date missed'), (r) => r.n),
+          no_po: d3.sum(oos.filter((r) => r.ps === 'No PO'), (r) => r.n)
+        };
+      }).sort((a, b) => b.oos_gmv - a.oos_gmv || b.skus - a.skus);
+    }
+  });
+  groupCalc('by_brand', (r) => r.b, 'By brand');
+  groupCalc('by_category', (r) => r.cat, 'By category');
+  groupCalc('by_segment', (r) => r.seg, 'By brand segment');
+  groupCalc('by_rop', (r) => (r.rop === 'STOCK' ? 'ROP (Stock)' : 'Non-ROP (B2B)'), 'By ROP / Non-ROP');
+})();
+</script>
+
+<script>
+(function () {
+  const O = window.OO;
+  const k = () => { const d = dash.data('kpis'); return d.status === 'ok' && d.data && d.data[0] ? d.data[0] : null; };
+  const txt = (name, f, fmt) => dash.draw(name, (el) => {
+    const r = k();
+    el.textContent = r ? fmt(r[f]) : '—';
+    if (dash.data('kpis').status !== 'loading') el.classList.remove('dash-skeleton');
+  });
+  const id = (x) => (x == null ? '—' : String(x));
+  txt('k_title', 'title', id); txt('k_oos', 'oos_skus', O.int); txt('k_tracked', 'tracked', O.int); txt('k_gmvpct', 'true_oos_pct', O.pct);
+  txt('k_popct', 'with_po_pct', O.pct); txt('k_missed', 'missed', O.int); txt('k_nopo', 'no_po', O.int);
+  txt('c_oos', 'oos_skus', O.int); txt('c_true', 'true_oos', O.int); txt('c_vq', 'on_vq', O.int); txt('c_tracked', 'tracked', O.int);
+  txt('c_per1', 'per', id); txt('c_gmvpct', 'oos_gmv_pct', O.pct); txt('c_truepct', 'true_oos_pct', O.pct); txt('c_truegmv', 'true_oos_gmv', O.money);
+  const ptsf = (x) => (x == null ? '—' : Number(x).toFixed(1) + ' pts');
+  txt('c_vpts', 'vendor_pts', ptsf); txt('c_vsk', 'vendor_skus', O.int); txt('c_nsk', 'nopo_skus', O.int); txt('c_tday', 'true_day', O.moneyFull); txt('c_vday', 'vendor_day', O.moneyFull); txt('c_npts', 'nopo_pts', ptsf); txt('c_nday', 'nopo_day', O.moneyFull);
+  txt('c_day', 'oos_gmv_day', O.moneyFull); txt('c_popct', 'with_po_pct', O.pct); txt('c_po', 'with_po', O.int); txt('c_pogmv', 'with_po_gmv_pct', O.pct);
+  txt('c_missed', 'missed', O.int); txt('c_nopo', 'no_po', O.int); txt('c_nopogmv', 'no_po_gmv', O.money);
+  txt('c_going', 'going', O.int); txt('c_safety', 'safety', O.int); txt('c_np', 'np_skus', O.int); txt('c_npgmv', 'np_gmv', O.money); txt('c_npstate', 'np_state', id);
+
+  dash.draw('asof', (el) => {
+    const h = dash.data('history');
+    el.textContent = h.status === 'ok' && h.data.length ? O.date(h.data[h.data.length - 1].date) : '—';
+    if (h.status !== 'loading') el.classList.remove('dash-skeleton');
+  });
+
+  // Single-choice buttons: market, SKU set, period
+  document.querySelectorAll('.oo [data-param]').forEach((grp) => {
+    const name = grp.getAttribute('data-param');
+    grp.querySelectorAll('button').forEach((b) => b.addEventListener('click', () => {
+      const o = {}; o[name] = b.getAttribute('data-val');
+      if (name === 'market') { o.brand = ''; o.cat = ''; }
+      dash.setParams(o);
+    }));
+  });
+  const syncButtons = () => {
+    const v = O.view(); const cur = { market: v.market, univ: v.univ, period: String(v.per) };
+    document.querySelectorAll('.oo [data-param]').forEach((grp) => {
+      const name = grp.getAttribute('data-param');
+      grp.querySelectorAll('button').forEach((b) => b.setAttribute('aria-pressed', b.getAttribute('data-val') === cur[name] ? 'true' : 'false'));
+    });
+  };
+  // Multi-select: segments and ROP (at least one stays ticked)
+  const multi = (attr, param) => {
+    const boxes = () => Array.from(document.querySelectorAll('.oo #controls input[' + attr + ']'));
+    boxes().forEach((b) => b.addEventListener('change', () => {
+      const picked = boxes().filter((x) => x.checked).map((x) => x.getAttribute(attr));
+      if (!picked.length) { b.checked = true; return; }
+      const o = {}; o[param] = picked; dash.setParams(o);
+    }));
+    return () => { const v = O.view(); const sel = param === 'segments' ? v.segs : v.rops; boxes().forEach((b) => { b.checked = sel.indexOf(b.getAttribute(attr)) >= 0; }); };
+  };
+  const syncSeg = multi('data-seg', 'segments');
+  const syncRop = multi('data-rop', 'rop');
+  const np = document.querySelector('.oo #f-hide-np'), vo = document.querySelector('.oo #f-hide-voos');
+  if (np) np.addEventListener('change', () => dash.setParams({ hide_np: !!np.checked }));
+  if (vo) vo.addEventListener('change', () => dash.setParams({ hide_voos: !!vo.checked }));
+  // Drill-down chips (brand / category)
+  const drill = document.querySelector('.oo #drill');
+  const syncDrill = () => {
+    const v = O.view();
+    if (!drill) return;
+    drill.replaceChildren();
+    [['brand', 'Brand', v.brand], ['cat', 'Category', v.cat]].forEach(([p, lbl, val]) => {
+      if (!val) return;
+      const c = document.createElement('span'); c.className = 'oo-chip'; c.textContent = lbl + ': ' + val + ' ';
+      const x = document.createElement('button'); x.type = 'button'; x.setAttribute('aria-label', 'Clear ' + lbl); x.textContent = '✕';
+      x.addEventListener('click', () => { const o = {}; o[p] = ''; dash.setParams(o); });
+      c.append(x); drill.append(c);
+    });
+  };
+  dash.onData(() => {
+    syncButtons(); syncSeg(); syncRop(); syncDrill();
+    const v = O.view(); if (np) np.checked = v.hideNp; if (vo) vo.checked = v.hideVoos;
+  });
+
+  // Tabs
+  document.querySelectorAll('.oo [data-tabs]').forEach((bar) => {
+    const btns = bar.querySelectorAll('[data-tab]');
+    btns.forEach((b) => b.addEventListener('click', () => {
+      btns.forEach((x) => {
+        const on = x === b;
+        x.setAttribute('aria-selected', on ? 'true' : 'false');
+        const p = document.querySelector('.oo [data-panel="' + x.getAttribute('data-tab') + '"]');
+        if (p) p.hidden = !on;
+      });
+    }));
+  });
+})();
+</script>
+
+<script>
+(function () {
+  const O = window.OO;
+  dash.draw('pomix', (el) => {
+    const d = dash.data('po_mix');
+    el.replaceChildren();
+    if (d.status === 'error') { const p = document.createElement('p'); p.className = 'empty'; p.textContent = 'Couldn’t load the stock data.'; el.append(p); return; }
+    if (d.status !== 'ok' || !d.data) { el.textContent = '—'; return; }
+    const rows = d.data, total = d3.sum(rows, (r) => r.skus);
+    if (!total) { const p = document.createElement('p'); p.className = 'empty'; p.textContent = 'No SKUs in view are out of stock.'; el.append(p); return; }
+    const W = el.clientWidth || 320, H = 36;
+    const x = d3.scaleLinear().domain([0, total]).range([0, W]);
+    const svg = d3.select(el).append('svg').attr('width', W).attr('height', H).attr('role', 'img')
+      .attr('aria-label', 'Out-of-stock SKUs by PO status: ' + rows.map((r) => r.status + ' ' + r.skus).join(', '));
+    const tip = d3.select(el).append('div').attr('class', 'oo-tip').style('display', 'none');
+    let acc = 0;
+    rows.forEach((r) => {
+      const x0 = x(acc); acc += r.skus;
+      if (!r.skus) return;
+      svg.append('rect').attr('x', x0).attr('y', 0).attr('width', Math.max(0, x(acc) - x0 - 2)).attr('height', H).attr('rx', 3)
+        .style('fill', O.poColor[r.status])
+        .on('mousemove', (ev) => {
+          const [mx] = d3.pointer(ev, el);
+          tip.style('display', null).style('left', Math.min(mx + 10, W - 180) + 'px').style('top', (H + 6) + 'px')
+            .text(r.status + ': ' + O.int(r.skus) + ' SKUs · ' + O.money(r.gmv) + ' GMV');
+        })
+        .on('mouseleave', () => tip.style('display', 'none'));
+      if (x(acc) - x0 > 34) svg.append('text').attr('x', x0 + (x(acc) - x0) / 2).attr('y', H / 2 + 4).attr('text-anchor', 'middle')
+        .style('fill', 'var(--color-bg)').style('font-weight', 600).style('pointer-events', 'none').text(O.int(r.skus));
+    });
+    const lg = d3.select(el).append('div').attr('class', 'oo-legend');
+    rows.forEach((r) => {
+      const it = lg.append('div');
+      it.append('span').attr('class', 'sw').style('background', O.poColor[r.status]);
+      it.append('span').text(r.status + ' — ' + O.int(r.skus) + ' SKUs (' + O.money(r.gmv) + ')');
+    });
+  });
+
+  dash.draw('cz_total', (el) => {
+    const d = dash.data('kpis');
+    el.textContent = d.status === 'ok' && d.data && d.data[0] ? O.pct(d.data[0].true_oos_pct) : '—';
+  });
+  dash.draw('causes', (el) => {
+    const d = dash.data('causes');
+    el.replaceChildren();
+    if (d.status === 'error') { const p = document.createElement('p'); p.className = 'empty'; p.textContent = 'Couldn’t load the stock data.'; el.append(p); return; }
+    if (d.status !== 'ok' || !d.data) { el.textContent = '—'; return; }
+    const meta = {}; O.CAUSES.forEach((c) => { meta[c.key] = c; });
+    const rows = d.data.filter((r) => r.skus > 0);
+    const total = d3.sum(rows, (r) => r.pts);
+    if (!total) { const p = document.createElement('p'); p.className = 'empty'; p.textContent = 'No True OOS SKUs in this view.'; el.append(p); return; }
+    const W = el.clientWidth || 320, H = 36;
+    const x = d3.scaleLinear().domain([0, total]).range([0, W]);
+    const svg = d3.select(el).append('svg').attr('width', W).attr('height', H).attr('role', 'img')
+      .attr('aria-label', 'OOS share by cause: ' + rows.map((r) => r.cause + ' ' + r.pts.toFixed(1) + ' points').join(', '));
+    const tip = d3.select(el).append('div').attr('class', 'oo-tip').style('display', 'none');
+    let acc = 0;
+    rows.forEach((r) => {
+      const x0 = x(acc); acc += r.pts;
+      svg.append('rect').attr('x', x0).attr('y', 0).attr('width', Math.max(0, x(acc) - x0 - 2)).attr('height', H).attr('rx', 3)
+        .style('fill', meta[r.cause].color)
+        .on('mousemove', (ev) => {
+          const [mx] = d3.pointer(ev, el);
+          tip.style('display', null).style('left', Math.min(mx + 10, W - 240) + 'px').style('top', (H + 6) + 'px')
+            .text(r.cause + ': ' + r.pts.toFixed(1) + ' pts · ' + O.moneyFull(r.gmv_day) + '/day · ' + O.int(r.skus) + ' SKUs');
+        })
+        .on('mouseleave', () => tip.style('display', 'none'));
+      if (x(acc) - x0 > 46) svg.append('text').attr('x', x0 + (x(acc) - x0) / 2).attr('y', H / 2 + 4).attr('text-anchor', 'middle')
+        .style('fill', 'var(--color-bg)').style('font-weight', 600).style('pointer-events', 'none').text(r.pts.toFixed(1) + ' pts');
+    });
+    const t = document.createElement('table');
+    t.style.marginTop = 'var(--cds-gap-md)';
+    t.innerHTML = '<thead><tr><th>Cause</th><th class="r">Points of GMV</th><th class="r">OOS GMV / day</th><th class="r">SKUs</th><th>Meaning</th></tr></thead>';
+    const tb = document.createElement('tbody');
+    const cell = (tr, v, cls) => { const c = document.createElement('td'); if (cls) c.className = cls; c.textContent = v; tr.append(c); return c; };
+    rows.forEach((r) => {
+      const tr = document.createElement('tr');
+      tr.className = 'click'; tr.title = 'Show these SKUs in the SKUs in view table';
+      tr.addEventListener('click', () => { const s = document.querySelector('.oo #f-cause'); if (!s) return; s.value = r.cause; s.dispatchEvent(new Event('change')); const t = document.querySelector('.oo #all-skus'); if (t) t.scrollIntoView({ behavior: 'smooth' }); });
+      const c0 = cell(tr, ''); const sw = document.createElement('span'); sw.className = 'sw';
+      sw.style.cssText = 'display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:6px;background:' + meta[r.cause].color;
+      c0.append(sw, document.createTextNode(r.cause));
+      cell(tr, r.pts.toFixed(1) + ' pts', 'r'); cell(tr, O.moneyFull(r.gmv_day), 'r'); cell(tr, O.int(r.skus), 'r');
+      cell(tr, meta[r.cause].note).style.color = 'var(--color-fg-muted)';
+      tb.append(tr);
+    });
+    const tr = document.createElement('tr'); tr.style.fontWeight = '600';
+    cell(tr, 'Total True OOS'); cell(tr, total.toFixed(1) + ' pts', 'r'); cell(tr, O.moneyFull(d3.sum(rows, (r) => r.gmv_day)), 'r');
+    cell(tr, O.int(d3.sum(rows, (r) => r.skus)), 'r'); cell(tr, '');
+    tb.append(tr); t.append(tb); el.append(t);
+  });
+
+  dash.draw('trend_cause', (el) => {
+    const d = dash.data('trend_f');
+    el.replaceChildren();
+    if (d.status !== 'ok' || !d.data || !d.data.length) { el.textContent = d.status === 'ok' ? 'No history for this view yet.' : '—'; return; }
+    const names = O.CAUSES.map((c) => c.key);
+    const rows = d.data.map((r) => ({ date: new Date(r.date + 'T00:00:00Z'), c: r.causes || [] }));
+    const series = O.CAUSES.map((c, i) => ({ i, name: c.key, color: c.color })).filter((s) => rows.some((r) => (r.c[s.i] || 0) > 0));
+    if (!series.length) { el.textContent = 'No cause history for this view yet.'; return; }
+    const W = el.clientWidth || 320, H = 200, m = { t: 10, r: 30, b: 26, l: 44 };
+    const x = rows.length > 1 ? d3.scaleUtc().domain(d3.extent(rows, (r) => r.date)).range([m.l, W - m.r])
+      : d3.scaleUtc().domain([d3.utcDay.offset(rows[0].date, -1), d3.utcDay.offset(rows[0].date, 1)]).range([m.l, W - m.r]);
+    const ymax = d3.max(rows, (r) => d3.max(series, (s) => r.c[s.i] || 0)) || 1;
+    const y = d3.scaleLinear().domain([0, ymax * 1.15]).nice().range([H - m.b, m.t]);
+    const svg = d3.select(el).append('svg').attr('width', W).attr('height', H).attr('role', 'img').attr('aria-label', 'OOS share by cause, points of GMV per day');
+    svg.append('g').attr('transform', 'translate(0,' + (H - m.b) + ')')
+      .call((rows.length <= Math.max(1, Math.floor((W - m.l - m.r) / 60)) ? d3.axisBottom(x).tickValues(rows.map((r) => r.date)) : d3.axisBottom(x).ticks(Math.max(2, Math.floor(W / 90)))).tickFormat(d3.utcFormat('%d %b')))
+      .call((g) => g.selectAll('line,path').style('stroke', 'var(--cds-chart-axis)'));
+    svg.append('g').attr('transform', 'translate(' + m.l + ',0)').call(d3.axisLeft(y).ticks(5).tickFormat((v) => v + ' pts'))
+      .call((g) => g.select('.domain').remove())
+      .call((g) => g.selectAll('line').attr('x2', W - m.l - m.r).style('stroke', 'var(--cds-chart-grid)'));
+    series.forEach((s) => {
+      if (rows.length > 1) svg.append('path').datum(rows).attr('fill', 'none').style('stroke', s.color).attr('stroke-width', 2)
+        .attr('d', d3.line().x((r) => x(r.date)).y((r) => y(r.c[s.i] || 0)));
+      svg.selectAll(null).data(rows).enter().append('circle').attr('cx', (r) => x(r.date)).attr('cy', (r) => y(r.c[s.i] || 0)).attr('r', 4).style('fill', s.color);
+    });
+    const tip = d3.select(el).append('div').attr('class', 'oo-tip').style('display', 'none');
+    svg.append('rect').attr('x', m.l).attr('y', m.t).attr('width', W - m.l - m.r).attr('height', H - m.t - m.b).style('fill', 'transparent')
+      .on('mousemove', (ev) => {
+        const [mx] = d3.pointer(ev);
+        const r = rows.reduce((b, c) => Math.abs(x(c.date) - mx) < Math.abs(x(b.date) - mx) ? c : b, rows[0]);
+        tip.style('display', null).style('left', Math.min(x(r.date) + 10, W - 260) + 'px').style('top', '4px')
+          .text(d3.utcFormat('%d %b')(r.date) + ' · ' + series.map((s) => s.name + ' ' + (r.c[s.i] || 0).toFixed(1)).join(' · '));
+      })
+      .on('mouseleave', () => tip.style('display', 'none'));
+    const lg = d3.select(el).append('div').attr('class', 'oo-legend');
+    series.forEach((s) => { const it = lg.append('div'); it.append('span').attr('class', 'sw').style('background', s.color); it.append('span').text(s.name); });
+  });
+
+  dash.draw('trend', (el) => {
+    const d = dash.data('trend_f');
+    el.replaceChildren();
+    if (d.status === 'error') { const p = document.createElement('p'); p.className = 'empty'; p.textContent = 'Couldn’t load the daily history.'; el.append(p); return; }
+    if (d.status !== 'ok') { el.textContent = '—'; return; }
+    if (!d.data || !d.data.length) { const p = document.createElement('p'); p.className = 'empty'; p.textContent = 'No history for this view yet.'; el.append(p); return; }
+    const rows = d.data.map((r) => ({ date: new Date(r.date + 'T00:00:00Z'), a: Number(r.oos_gmv_pct), b: Number(r.oos_with_po_pct), raw: r }));
+    const series = [
+      { key: 'a', name: 'OOS % of GMV', color: 'var(--color-bad)' },
+      { key: 'b', name: '% of OOS SKUs with PO', color: 'var(--color-ok)' }
+    ];
+    const W = el.clientWidth || 320, H = 200, m = { t: 10, r: 30, b: 26, l: 44 };
+    const x = rows.length > 1 ? d3.scaleUtc().domain(d3.extent(rows, (r) => r.date)).range([m.l, W - m.r])
+      : d3.scaleUtc().domain([d3.utcDay.offset(rows[0].date, -1), d3.utcDay.offset(rows[0].date, 1)]).range([m.l, W - m.r]);
+    const y = d3.scaleLinear().domain([0, 100]).range([H - m.b, m.t]);
+    const svg = d3.select(el).append('svg').attr('width', W).attr('height', H).attr('role', 'img')
+      .attr('aria-label', 'Daily OOS share of GMV and PO coverage, ' + rows.length + ' day(s)');
+    svg.append('g').attr('transform', 'translate(0,' + (H - m.b) + ')')
+      .call((rows.length <= Math.max(1, Math.floor((W - m.l - m.r) / 60)) ? d3.axisBottom(x).tickValues(rows.map((r) => r.date)) : d3.axisBottom(x).ticks(Math.max(2, Math.floor(W / 90)))).tickFormat(d3.utcFormat('%d %b')))
+      .call((g) => g.selectAll('line,path').style('stroke', 'var(--cds-chart-axis)'));
+    svg.append('g').attr('transform', 'translate(' + m.l + ',0)').call(d3.axisLeft(y).ticks(5).tickFormat((v) => v + '%'))
+      .call((g) => g.select('.domain').remove())
+      .call((g) => g.selectAll('line').attr('x2', W - m.l - m.r).style('stroke', 'var(--cds-chart-grid)'));
+    series.forEach((s) => {
+      if (rows.length > 1) svg.append('path').datum(rows).attr('fill', 'none').style('stroke', s.color).attr('stroke-width', 2)
+        .attr('d', d3.line().x((r) => x(r.date)).y((r) => y(r[s.key])));
+      svg.selectAll(null).data(rows).enter().append('circle').attr('cx', (r) => x(r.date)).attr('cy', (r) => y(r[s.key])).attr('r', 4).style('fill', s.color);
+    });
+    const tip = d3.select(el).append('div').attr('class', 'oo-tip').style('display', 'none');
+    svg.append('rect').attr('x', m.l).attr('y', m.t).attr('width', W - m.l - m.r).attr('height', H - m.t - m.b).style('fill', 'transparent')
+      .on('mousemove', (ev) => {
+        const [mx] = d3.pointer(ev);
+        const r = rows.reduce((best, c) => Math.abs(x(c.date) - mx) < Math.abs(x(best.date) - mx) ? c : best, rows[0]);
+        tip.style('display', null).style('left', Math.min(x(r.date) + 10, W - 220) + 'px').style('top', '4px')
+          .text(d3.utcFormat('%d %b')(r.date) + ' · OOS ' + O.pct(r.a) + ' of GMV · ' + O.pct(r.b) + ' with PO · ' + O.int(r.raw.oos_skus) + ' OOS SKUs');
+      })
+      .on('mouseleave', () => tip.style('display', 'none'));
+    const lg = d3.select(el).append('div').attr('class', 'oo-legend');
+    series.forEach((s) => { const it = lg.append('div'); it.append('span').attr('class', 'sw').style('background', s.color); it.append('span').text(s.name); });
+  });
+})();
+</script>
+
+<script>
+(function () {
+  const O = window.OO;
+  const LIMIT = 500;
+  const td = (tr, v, cls) => { const c = document.createElement('td'); if (cls) c.className = cls; c.textContent = v; tr.append(c); return c; };
+  const pill = (tr, v, cls) => { const c = document.createElement('td'); const s = document.createElement('span'); s.className = 'pill ' + (cls || ''); s.textContent = v; c.append(s); tr.append(c); };
+  const fill = (tb, rows, cols, emptyMsg, onClick) => {
+    tb.replaceChildren();
+    if (!rows.length) { const tr = document.createElement('tr'); const c = td(tr, emptyMsg, 'empty'); c.colSpan = cols.length; tb.append(tr); return; }
+    rows.slice(0, LIMIT).forEach((r) => {
+      const tr = document.createElement('tr');
+      tr.setAttribute('data-key', encodeURIComponent(r.sku ?? r.group));
+      if (onClick) { tr.className = 'click'; tr.addEventListener('click', () => onClick(r)); }
+      cols.forEach((c) => c(tr, r));
+      tb.append(tr);
+    });
+  };
+  const C = {
+    rk: (tr, r) => td(tr, r.rk == null ? '—' : r.rk, 'r'),
+    sku: (tr, r) => td(tr, r.sku),
+    p: (tr, r) => td(tr, r.p || '—', 'prod'),
+    b: (tr, r) => td(tr, r.b),
+    cat: (tr, r) => td(tr, r.cat || '—'),
+    seg: (tr, r) => td(tr, r.seg || '—'),
+    rop: (tr, r) => pill(tr, r.rop === 'STOCK' ? 'ROP' : 'Non-ROP', r.rop === 'STOCK' ? '' : 'p-muted'),
+    g: (tr, r) => td(tr, O.moneyFull(r.g), 'r'),
+    contrib: (tr, r) => td(tr, r.oos === 'Yes' ? d3.format('.2f')(Number(r.contrib) || 0) + '%' : '—', 'r'),
+    gpd: (tr, r) => td(tr, O.moneyFull(r.gpd), 'r'),
+    soh: (tr, r) => td(tr, O.int(r.soh || 0), 'r'),
+    vq: (tr, r) => td(tr, O.int(r.vq || 0), 'r'),
+    cv: (tr, r) => td(tr, r.cv == null ? '—' : (r.cv >= 999 ? 'No sales' : d3.format('.1f')(r.cv)), 'r'),
+    sq: (tr, r) => td(tr, r.sq ? O.int(r.sq) : '—', 'r'),
+    st: (tr, r) => pill(tr, r.st, O.stockClass[r.st]),
+    ps: (tr, r) => r.ps ? pill(tr, r.ps, O.poClass[r.ps]) : td(tr, '—'),
+    pq: (tr, r) => td(tr, r.pq ? O.int(r.pq) : '—', 'r'),
+    eta: (tr, r) => td(tr, O.date(r.eta)),
+    etp: (tr, r) => td(tr, r.etp || '—'),
+    late: (tr, r) => td(tr, r.dte == null ? '—' : O.int(-r.dte), 'r'),
+    toeta: (tr, r) => td(tr, r.dte == null ? '—' : O.int(r.dte), 'r'),
+    lp: (tr, r) => td(tr, r.lp || '—'),
+    pst: (tr, r) => td(tr, r.pst || '—'),
+    np: (tr, r) => td(tr, r.np || '—'),
+    vo: (tr, r) => r.vo ? pill(tr, r.vo, r.vo === 'Yes' ? 'p-bad' : 'p-muted') : td(tr, '—'),
+    lpd: (tr, r) => td(tr, r.lpd ? O.date(r.lpd) + (r.lpl ? ' (' + r.lpl + ')' : '') : '—'),
+    lpt: (tr, r) => td(tr, r.lpt || '—'),
+    lpn: (tr, r) => td(tr, r.lpn || '—'),
+    toq: (tr, r) => td(tr, r.toq ? O.int(r.toq) : '—', 'r'),
+    toit: (tr, r) => td(tr, r.toit ? O.int(r.toit) : '—', 'r'),
+    ton: (tr, r) => td(tr, r.ton ? r.ton + (r.tod ? ' (' + O.date(r.tod) + ')' : '') : '—'),
+    lpo: (tr, r) => r.lpo ? pill(tr, r.lpo, r.lpo === 'Vendor OOS on PO' ? 'p-bad' : (r.lpo === 'Received' ? 'p-muted' : 'p-warn')) : td(tr, '—')
+  };
+  const skus = () => dash.data('skus_f');
+  const byG = (a, b) => b.g - a.g;
+  const act = (name, cnt, filter, sort, cols, msg, src) => {
+    const skus = () => dash.data(src || 'skus_f');
+    const get = () => { const d = skus(); return d.status === 'ok' ? d.data.filter((r) => !r.grp && filter(r)).sort(sort) : null; };
+    dash.draw(name, (tb) => {
+      const d = skus();
+      if (d.status === 'error') return fill(tb, [], cols, 'Couldn’t load the SKU data.');
+      const rows = get(); if (!rows) return tb.replaceChildren();
+      fill(tb, rows, cols, msg);
+    });
+    dash.draw(cnt, (el) => {
+      const rows = get(); const d = skus();
+      if (!rows) { el.textContent = '—'; return; }
+      const grouped = d.data.filter((r) => r.grp && filter(r));
+      const gn = d3.sum(grouped, (r) => r.n);
+      el.textContent = O.int(rows.length) + ' SKUs listed' + (rows.length > LIMIT ? ' (first ' + LIMIT + ' shown)' : '') +
+        (gn ? ' · plus ' + O.int(gn) + ' smaller SKUs (' + O.money(d3.sum(grouped, (r) => r.g)) + ' GMV) counted in the totals but not listed' : '');
+    });
+  };
+  act('act_nopo', 'cnt_nopo', (r) => r.oos === 'Yes' && r.ps === 'No PO', byG, [C.sku, C.p, C.b, C.rop, C.seg, C.g, C.contrib, C.gpd, C.st, C.vo, C.lpd, C.lpt, C.lpn, C.lpo], 'Every out-of-stock SKU in view has a PO.');
+  act('act_missed', 'cnt_missed', (r) => r.oos === 'Yes' && r.ps === 'Delivery date missed', byG, [C.sku, C.p, C.b, C.rop, C.seg, C.g, C.contrib, C.pq, C.eta, C.etp, C.late, C.pst], 'No missed delivery dates.');
+  act('act_noeta', 'cnt_noeta', (r) => r.oos === 'Yes' && r.ps === 'PO raised - no ETA', byG, [C.sku, C.p, C.b, C.rop, C.seg, C.g, C.contrib, C.pq, C.lp, C.pst], 'No POs without an ETA.');
+  act('act_soon', 'cnt_soon', (r) => r.oos === 'Yes' && r.dte != null && r.dte >= 0 && r.dte <= 7, (a, b) => a.dte - b.dte || b.g - a.g, [C.sku, C.p, C.b, C.rop, C.seg, C.g, C.contrib, C.pq, C.eta, C.etp, C.toeta, C.pst], 'Nothing due in the next 7 days.');
+  act('act_going', 'cnt_going', (r) => r.going === 'Yes', byG, [C.sku, C.p, C.b, C.rop, C.seg, C.g, C.soh, C.cv, C.sq, C.ps, C.eta, C.etp], 'No SKUs in view are about to run out.');
+  act('act_np', 'cnt_np', (r) => r.st !== 'In stock' && r.np, byG, [C.sku, C.p, C.b, C.seg, C.g, C.st, C.np, C.ps], 'No not-procurable SKUs are out of stock in this view.', 'np_f');
+
+  const G = [
+    (tr, r) => td(tr, r.group), (tr, r) => td(tr, O.int(r.skus), 'r'), (tr, r) => td(tr, O.int(r.oos_skus), 'r'),
+    (tr, r) => td(tr, O.moneyFull(r.oos_gmv), 'r'), (tr, r) => td(tr, O.pct(r.oos_pct), 'r'),
+    (tr, r) => td(tr, r.oos_skus ? d3.format('.2f')(r.oos_contrib_pct) + '%' : '—', 'r'),
+    (tr, r) => td(tr, r.vo_pts ? r.vo_pts.toFixed(2) : '—', 'r'), (tr, r) => td(tr, r.nop_pts ? r.nop_pts.toFixed(2) : '—', 'r'), (tr, r) => td(tr, O.int(r.with_po), 'r'),
+    (tr, r) => td(tr, r.po_pct == null ? '—' : O.pct(r.po_pct), 'r'), (tr, r) => td(tr, O.int(r.missed), 'r'), (tr, r) => td(tr, O.int(r.no_po), 'r')
+  ];
+  [['brk_brand', 'by_brand', 'brand'], ['brk_cat', 'by_category', 'cat'], ['brk_seg', 'by_segment', null], ['brk_rop', 'by_rop', null]].forEach(([name, id, param]) =>
+    dash.draw(name, (tb) => {
+      const d = dash.data(id);
+      if (d.status === 'error') return fill(tb, [], G, 'Couldn’t load the SKU data.');
+      if (d.status !== 'ok' || !d.data) return tb.replaceChildren();
+      fill(tb, d.data, G, 'No rows.', param ? (r) => { const o = {}; o[param] = r.group; dash.setParams(o); } : null);
+    }));
+
+  const fs = () => ({
+    stock: (document.querySelector('.oo #f-stock') || {}).value || '',
+    po: (document.querySelector('.oo #f-po') || {}).value || '',
+    cause: (document.querySelector('.oo #f-cause') || {}).value || '',
+    q: ((document.querySelector('.oo #f-q') || {}).value || '').trim().toLowerCase()
+  });
+  const filtered = () => {
+    const d = skus(); if (d.status !== 'ok') return null;
+    const f = fs();
+    return d.data.filter((r) => !r.grp &&
+      (!f.stock || (f.stock === 'OOS' ? r.st !== 'In stock' : r.st === f.stock)) &&
+      (!f.po || r.ps === f.po) &&
+      (!f.cause || (r.st === 'True OOS' && r.oos === 'Yes' && O.causeOf(r) === f.cause)) &&
+      (!f.q || [r.sku, r.p, r.b].some((v) => String(v || '').toLowerCase().includes(f.q)))
+    ).sort((a, b) => (a.rk || 9e9) - (b.rk || 9e9));
+  };
+  const ALL = [C.rk, C.sku, C.p, C.b, C.cat, C.rop, C.seg, C.g, C.contrib, C.soh, C.vq, C.cv, C.st, C.ps, C.pq, C.eta, C.etp, C.toq, C.toit, C.ton];
+  dash.draw('skutable', (tb) => {
+    const d = skus();
+    if (d.status === 'error') return fill(tb, [], ALL, 'Couldn’t load the SKU data.');
+    const rows = filtered(); if (!rows) return tb.replaceChildren();
+    fill(tb, rows, ALL, 'No SKUs match these filters.');
+  });
+  dash.draw('skucount', (el) => {
+    const rows = filtered(); const d = skus();
+    if (!rows) { el.textContent = '—'; return; }
+    const gn = d3.sum(d.data.filter((r) => r.grp), (r) => r.n);
+    el.textContent = O.int(rows.length) + ' SKUs listed' + (rows.length > LIMIT ? ' (first ' + LIMIT + ' shown)' : '') + (gn ? ' · ' + O.int(gn) + ' smaller SKUs grouped' : '');
+  });
+  document.querySelectorAll('.oo #f-stock, .oo #f-po, .oo #f-cause, .oo #f-q').forEach((c) => c.addEventListener(c.tagName === 'INPUT' ? 'input' : 'change', () => { dash.draw('skutable'); dash.draw('skucount'); }));
+})();
+</script>
+
+</body>
+</html>
