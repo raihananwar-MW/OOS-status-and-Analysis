@@ -34,7 +34,7 @@ To run it locally: `docker build -t oos-tracker . && docker run -p 8080:80 oos-t
 
 Every day at 12:30 Dubai time a Claude scheduled task:
 
-1. reads DailyInput (A:K) and the Qcom and Master tabs of the Daily OOS Report workbook (Google Sheets, read-only),
+1. reads DailyInput (columns found by header name) and the Qcom and Master tabs of the Daily OOS Report workbook (Google Sheets, read-only),
 2. runs read-only SuiteQL queries in NetSuite: item Stock/B2B and Brand Segment, open PO lines, KSA cross-border TOs, vendor Item O/S flags, and the last PO for no-PO SKUs,
 3. runs `pipeline/build_v2.py` to build `skus.json` and `history.json`,
 4. commits the two files to `public/data/` on `main`, which makes Coolify redeploy.

@@ -6,8 +6,8 @@ Usage:
       [--history history.json] --today 2026-12-10 --out outdir
 
 Inputs (all JSON):
-  DailyInput A:K values (sku, product_name, brand_name, top_category_name, country, soh, vq,
-      seven_day_revenue, sixty_day_revenue, seven_day_qty, sixty_day_qty)  -- get_values results
+  DailyInput values (get_values results, header row included); the columns in DI_COLS are found by
+      header name, so extra columns (90 / 120-day revenue and qty) and column moves are fine
   Qcom tab values (SKU, qcom) and Master tab values (Country, SKU, Not procurable reason, OOS Bucket)
       from the "Daily OOS Report" workbook
   attrs: NetSuite answers {"data": [{s, r, c}]} for sold items that are STOCK, PL or Distribution
@@ -33,6 +33,9 @@ KSA_LOCS = {"Mumzworld FC - KSA", "Mumzworld Cross Border Transfer"}
 LOCS = {"UAE": UAE_LOCS, "QCOM": QCOM_LOCS, "KSA": KSA_LOCS}
 UNIVERSES = ("t100", "t300", "t80", "all")
 SEGS = ("Retail", "PL", "Distribution")
+# DailyInput columns used, in this order (read by header name)
+DI_COLS = ["sku", "product_name", "brand_name", "top_category_name", "country", "soh", "vq",
+           "seven_day_revenue", "sixty_day_revenue", "seven_day_qty", "sixty_day_qty"]
 
 
 def num(x):
@@ -120,10 +123,21 @@ def main():
 
     # --- DailyInput rows -> markets ---
     rows, dropped = [], 0
-    for r in values(a.di):
-        if not r or r[0] == "sku":
+    # DailyInput columns are found by header name, so added or moved columns don't matter
+    di = values(a.di)
+    hdr = next((r for r in di if r and str(r[0]).strip().lower() == "sku"), None)
+    if hdr is None:
+        raise SystemExit("DailyInput header row (starting with 'sku') not found")
+    hdr = [str(h).strip().lower() for h in hdr]
+    missing = [c for c in DI_COLS if c not in hdr]
+    if missing:
+        raise SystemExit("DailyInput is missing columns: " + ", ".join(missing))
+    pos = [hdr.index(c) for c in DI_COLS]
+    for raw in di:
+        if not raw or str(raw[0]).strip().lower() == "sku":
             continue
-        r = list(r) + [""] * (11 - len(r))
+        raw = list(raw) + [""] * (max(pos) + 1 - len(raw))
+        r = [raw[i] for i in pos]
         ctry = str(r[4]).strip().upper()
         if ctry not in ("UAE", "KSA"):
             continue
